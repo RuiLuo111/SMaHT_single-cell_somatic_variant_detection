@@ -1,0 +1,49 @@
+#BSUB -W 24:00
+#BSUB -L /bin/bash
+#BSUB -o /rsrch8/scratch/bcb/zwang31/hapmap_test/deepVariant/run/
+#BSUB -cwd /rsrch8/scratch/bcb/zwang31/hapmap_test/deepVariant/rst
+#BSUB -eo /rsrch8/scratch/bcb/zwang31/hapmap_test/deepVariant/log/
+#BSUB -q gpu
+#BSUB -gpu num=1:gmem=16
+#BSUB -n 16
+#BSUB -R rusage[mem=128]
+#BSUB -M 128
+#BSUB -J deepVariant
+#BSUB -P deepVariant
+
+
+module load cuda12.2/toolkit/12.2.2
+module load singularity/3.7.0
+
+sif="/rsrch8/scratch/bcb/zwang31/software/deepvariant_1.10.0-gpu.sif"
+
+sample=MYSAMPLE
+chr=MYCHR
+
+BIN_VERSION="1.10.0"
+
+nproc=16
+
+bam_in="/rsrch8/scratch/bcb/zwang31/hapmap_data/cellLine/sn${sample}/${sample}_possorted_bam.bam"
+out_dir="/rsrch8/scratch/bcb/zwang31/hapmap_test/deepVariant/rst/${sample}"
+mkdir -p ${out_dir}
+
+ref="/rsrch8/scratch/bcb/zwang31/jin_ref/fasta/genome.fa"
+out_vcf="${out_dir}/${sample}.chr${chr}.vcf.gz"
+interm_dir="${out_dir}/interm/chr${chr}"
+region_bed="/rsrch8/scratch/bcb/zwang31/hapmap_test/deepVariant/scripts/chr.bed/chr${chr}.bed"
+
+mkdir -p ${interm_dir} 
+
+singularity run --nv \
+  -B /rsrch8:/rsrch8 \
+  ${sif} \
+  /opt/deepvariant/bin/run_deepvariant \
+  --model_type=RNASEQ \
+  --ref=${ref} \
+  --reads=${bam_in} \
+  --output_vcf=${out_vcf} \
+  --disable_small_model=true \
+  --num_shards=$(nproc) \
+  --regions=${region_bed} \
+  --intermediate_results_dir=${interm_dir}
