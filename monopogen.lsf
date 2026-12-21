@@ -1,0 +1,82 @@
+#BSUB -W 240:00
+#BSUB -L /bin/bash
+#BSUB -o /rsrch8/scratch/bcb/zwang31/hapmap_test/run/
+#BSUB -cwd /rsrch8/scratch/bcb/zwang31/hapmap_test/
+#BSUB -eo /rsrch8/scratch/bcb/zwang31/hapmap_test/log/
+#BSUB -q long
+#BSUB -n 12
+#BSUB -M 64
+#BSUB -R rusage[mem=64]
+#BSUB -J hapmap_test
+#BSUB -P hapmap_test
+#PBS -S /bin/bash
+
+module load miniforge3
+
+eval "$(/risapps/rhel8/miniforge3/24.5.0-0/bin/conda shell.bash hook)"
+
+conda activate monopogen
+
+path="/rsrch8/scratch/bcb/zwang31/software/Monopogen1.7"
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${path}/apps
+ref="/rsrch8/scratch/bcb/zwang31/jin_ref/fasta/genome.fa"
+
+chr=MYCHR
+dt_type=MYTYPE
+sample="${dt_type}_rst_HG005ref"
+cellID="/rsrch8/scratch/bcb/zwang31/hapmap_test/scripts/${dt_type}_hapmap_barcode_read_counts.csv"
+bamLst="/rsrch8/scratch/bcb/zwang31/hapmap_test/scripts/${dt_type}_bam.lst"
+
+#preProcess
+
+python ${path}/src/Monopogen.py preProcess -b ${bamLst} \
+-o ${sample} -a ${path}/apps -t 22
+
+#germline
+
+python ${path}/src/Monopogen.py germline \
+  -a ${path}/apps \
+  -r /rsrch8/scratch/bcb/zwang31/msk_spectrum/regions/region.${chr}.lst \
+  -p /rsrch8/scratch/bcb/zwang31/hapmap_data/1KG3_HG005/ \
+  -g ${ref} \
+  -t 1 \
+  -m 3 \
+  -s all \
+  -o "${sample}"
+
+#Somatic
+#FeatureInfo
+
+python  ${path}/src/Monopogen.py  somatic  \
+    -a   ${path}/apps  -r  /rsrch8/scratch/bcb/zwang31/hapmap_test/scripts/regions/region.${chr}.lst  -t 1 \
+    -i   "${sample}"  -l  ${cellID}   -s featureInfo      \
+    -g   ${ref}
+
+#CellScan
+
+python  ${path}/src/Monopogen.py  somatic  \
+    -a   ${path}/apps  \
+	-r  /rsrch8/scratch/bcb/zwang31/hapmap_test/scripts/regions/region.${chr}.lst   -t 1 \
+    -i   "${sample}"  -l  ${cellID}   -s cellScan      \
+    -g   ${ref} -k 1
+
+python  ${path}/src/Monopogen.py  somatic  \
+    -a   ${path}/apps  \
+	-r  /rsrch8/scratch/bcb/zwang31/hapmap_test/scripts/regions/region.${chr}.lst   -t 1 \
+    -i   "${sample}"  -l  ${cellID}   -s cellScan_indel     \
+    -g   ${ref} -k 1
+
+# LDrefinement
+
+module load R/4.1.0
+
+python ${path}/src/Monopogen.py somatic \
+    -a ${path}/apps \
+    -r  /rsrch8/scratch/bcb/zwang31/hapmap_test/scripts/regions/region.${chr}.lst \
+    -t 1 \
+    -i ${sample} \
+    -l ${cellID} \
+    -s LDrefinement \
+    -g ${ref}
+
+conda deactivate
